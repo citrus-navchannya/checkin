@@ -41,11 +41,6 @@
     <p class="sub" id="who">Цитрус · только живое фото из камеры</p>
   </div>
 
-  <div class="seg" id="typeSeg">
-    <button data-type="in" class="on">🟢 Пришёл</button>
-    <button data-type="out">🏁 Ухожу</button>
-  </div>
-
   <div class="stage" id="stage">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="preview" class="hidden"></canvas>
@@ -120,7 +115,7 @@ function stamp(ctx, w, h){
   ctx.fillStyle = '#FF7A00'; ctx.fillRect(0, h-bar, Math.round(w*0.012), bar);
   ctx.fillStyle = '#fff';
   const f1 = Math.round(bar*0.34), f2 = Math.round(bar*0.27);
-  ctx.font = '700 '+f1+'px Arial'; ctx.fillText((type==='in'?'Приход':'Уход')+' · '+dt, w*0.04, h-bar+f1*1.3);
+  ctx.font = '700 '+f1+'px Arial'; ctx.fillText('Приход · '+dt, w*0.04, h-bar+f1*1.3);
   ctx.font = '500 '+f2+'px Arial'; ctx.fillText(name, w*0.04, h-bar+f1*1.3+f2*1.35);
 }
 
@@ -189,15 +184,11 @@ async function send(){
   if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#FF7A00'); }catch(e){} }
   if(!tg || !tg.initData){
     message('Откройте эту страницу через кнопку «📸 Отметиться» в Telegram-боте.','err');
-    show('stage', false); show('typeSeg', false);
+    show('stage', false);
     return;
   }
   const u = tg.initDataUnsafe.user;
   if(u) $('who').textContent = u.first_name + (u.last_name?' '+u.last_name:'') + ' · только живое фото из камеры';
-  document.querySelectorAll('#typeSeg button').forEach(b=>b.onclick=()=>{
-    document.querySelectorAll('#typeSeg button').forEach(x=>x.classList.remove('on'));
-    b.classList.add('on'); type = b.dataset.type;
-  });
   $('shutter').onclick = takePhoto;
   $('retake').onclick = retake;
   $('send').onclick = send;
