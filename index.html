@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Отметка на смене — Цитрус</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --orange:#FF7A00; --bg:var(--tg-theme-bg-color,#fff); --text:var(--tg-theme-text-color,#111);
+    --hint:var(--tg-theme-hint-color,#8a8a8a); --card:var(--tg-theme-secondary-bg-color,#f3f3f3);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  .wrap{max-width:520px;margin:0 auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:12px;min-height:100vh}
+  h1{font-size:20px;margin:4px 0 0}
+  .sub{color:var(--hint);font-size:14px;margin:0}
+  .seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
+  .seg button{flex:1;border:0;border-radius:9px;padding:10px;font-size:15px;font-weight:600;background:transparent;color:var(--text)}
+  .seg button.on{background:var(--orange);color:#fff}
+  .task{background:#FFF1E2;color:#7a3a00;border-radius:14px;padding:12px 14px;font-size:17px;font-weight:700;text-align:center}
+  .task small{display:block;font-weight:500;font-size:13px;opacity:.8;margin-top:2px}
+  .stage{position:relative;width:100%;aspect-ratio:3/4;background:#000;border-radius:18px;overflow:hidden}
+  video,canvas#preview{width:100%;height:100%;object-fit:cover;display:block}
+  video{transform:scaleX(-1)}
+  .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px;font-size:15px}
+  .btn{border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700;width:100%}
+  .primary{background:var(--orange);color:#fff}
+  .ghost{background:var(--card);color:var(--text)}
+  .row{display:flex;gap:10px}
+  .msg{border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.35}
+  .err{background:#FDECEC;color:#9b1c1c}
+  .ok{background:#E7F6EC;color:#14532d}
+  .info{background:var(--card);color:var(--text)}
+  .hidden{display:none!important}
+  .shutter{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--orange);position:absolute;left:50%;bottom:16px;transform:translateX(-50%);box-shadow:0 2px 10px rgba(0,0,0,.4)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Отметка на смене</h1>
+    <p class="sub" id="who">Цитрус · только живое фото из камеры</p>
+  </div>
+
+  <div class="seg" id="typeSeg">
+    <button data-type="in" class="on">🟢 Пришёл</button>
+    <button data-type="out">🏁 Ухожу</button>
+  </div>
+
+  <div class="task" id="task">…</div>
+
+  <div class="stage" id="stage">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="preview" class="hidden"></canvas>
+    <div class="hint" id="camHint">Запускаю камеру…</div>
+    <button class="shutter hidden" id="shutter" aria-label="Сделать фото"></button>
+  </div>
+
+  <div class="row hidden" id="afterShot">
+    <button class="btn ghost" id="retake">Переснять</button>
+    <button class="btn primary" id="send">Отправить</button>
+  </div>
+
+  <div class="msg hidden" id="msg"></div>
+  <button class="btn ghost hidden" id="openSettings">Открыть настройки доступа</button>
+</div>
+
+<script>
+/* ===== ВСТАВЬТЕ АДРЕС ВЕБ-ПРИЛОЖЕНИЯ APPS SCRIPT ===== */
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxLS9PZb2IcnVld1bGI2mtfKCUNvwHAkSQLytOnieB_s72EguPUIbZvM4QEBfCCmOKeWA/exec';
+/* ===================================================== */
+
+const tg = window.Telegram && window.Telegram.WebApp;
+const $ = id => document.getElementById(id);
+let stream = null, photoData = null, loc = null, type = 'in', challenge = '';
+
+const TASKS = [
+  {t:'Покажите 1 палец ☝️', s:'один палец в кадре'},
+  {t:'Покажите 2 пальца ✌️', s:'два пальца в кадре'},
+  {t:'Покажите 3 пальца 🤟', s:'три пальца в кадре'},
+  {t:'Покажите 4 пальца 🖐', s:'четыре пальца в кадре'},
+  {t:'Покажите 5 пальцев ✋', s:'открытая ладонь'},
+  {t:'Палец вверх 👍', s:'большой палец вверх'},
+  {t:'Знак «OK» 👌', s:'жест OK рукой'},
+  {t:'Рука у щеки 🤚', s:'ладонь возле лица'},
+];
+
+function newChallenge(){
+  const x = TASKS[Math.floor(Math.random()*TASKS.length)];
+  challenge = x.t.replace(/\s*\S+$/u,'').trim();
+  $('task').innerHTML = x.t + '<small>Выполните задание в кадре — так видно, что фото сделано сейчас</small>';
+}
+
+function show(el, on){ $(el).classList.toggle('hidden', !on); }
+function message(text, kind){ const m=$('msg'); m.className='msg '+(kind||'info'); m.textContent=text; m.classList.remove('hidden'); }
+function clearMsg(){ $('msg').classList.add('hidden'); show('openSettings', false); }
+
+async function startCamera(){
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:1280}, height:{ideal:1280}}, audio:false});
+    const v = $('video'); v.srcObject = stream; await v.play();
+    show('camHint', false); show('shutter', true);
+  }catch(e){
+    $('camHint').textContent = 'Нет доступа к камере. Разрешите Telegram доступ к камере в настройках телефона и откройте отметку заново.';
+  }
+}
+function stopCamera(){ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } }
+
+function getLocation(){
+  return new Promise((resolve, reject)=>{
+    const browserGeo = () => {
+      if(!navigator.geolocation) return reject('Геопозиция недоступна на этом устройстве.');
+      navigator.geolocation.getCurrentPosition(
+        p => resolve({lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}),
+        e => reject('Не удалось определить местоположение. Включите геолокацию и разрешите доступ Telegram.'),
+        {enableHighAccuracy:true, timeout:20000, maximumAge:0});
+    };
+    const lm = tg && tg.LocationManager;
+    if(lm && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')){
+      lm.init(()=>{
+        if(!lm.isLocationAvailable) return browserGeo();
+        lm.getLocation(l=>{
+          if(l) resolve({lat:l.latitude, lng:l.longitude, acc:l.horizontal_accuracy||0});
+          else if(lm.isAccessRequested && !lm.isAccessGranted){ show('openSettings', true); reject('Нет доступа к местоположению. Нажмите «Открыть настройки доступа» и разрешите его.'); }
+          else browserGeo();
+        });
+      });
+    } else browserGeo();
+  });
+}
+
+function stamp(ctx, w, h){
+  const name = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? [tg.initDataUnsafe.user.first_name, tg.initDataUnsafe.user.last_name].filter(Boolean).join(' ') : '';
+  const d = new Date();
+  const dt = d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  const bar = Math.round(h*0.16);
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, h-bar, w, bar);
+  ctx.fillStyle = '#FF7A00'; ctx.fillRect(0, h-bar, Math.round(w*0.012), bar);
+  ctx.fillStyle = '#fff';
+  const f1 = Math.round(bar*0.28), f2 = Math.round(bar*0.22);
+  ctx.font = '700 '+f1+'px Arial'; ctx.fillText((type==='in'?'Приход':'Уход')+' · '+dt, w*0.04, h-bar+f1*1.3);
+  ctx.font = '500 '+f2+'px Arial'; ctx.fillText(name, w*0.04, h-bar+f1*1.3+f2*1.35);
+  ctx.fillText('Задание: '+challenge, w*0.04, h-bar+f1*1.3+f2*2.7);
+}
+
+function takePhoto(){
+  const v = $('video'); if(!v.videoWidth) return;
+  const maxW = 1080, ratio = 4/3;
+  let sw = v.videoWidth, sh = v.videoHeight;
+  // обрезка до 3:4 (портрет)
+  let cw = sw, ch = Math.round(sw*ratio);
+  if(ch > sh){ ch = sh; cw = Math.round(sh/ratio); }
+  const sx = (sw-cw)/2, sy = (sh-ch)/2;
+  const W = Math.min(maxW, cw), H = Math.round(W*ratio);
+  const c = $('preview'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.save(); ctx.translate(W,0); ctx.scale(-1,1); ctx.drawImage(v, sx, sy, cw, ch, 0, 0, W, H); ctx.restore();
+  stamp(ctx, W, H);
+  photoData = c.toDataURL('image/jpeg', 0.8);
+  show('video', false); show('shutter', false); show('preview', true); show('afterShot', true);
+  if(tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+  stopCamera();
+  // геопозиция в момент снимка
+  loc = null; message('Определяю местоположение…','info');
+  getLocation().then(l=>{ loc=l; message('📍 Местоположение получено' + (l.acc?(' (±'+Math.round(l.acc)+' м)'):'') + '. Можно отправлять.','ok'); })
+               .catch(e=>{ message(e,'err'); });
+}
+
+function retake(){
+  photoData = null; loc = null; clearMsg(); newChallenge();
+  show('preview', false); show('afterShot', false); show('video', true); show('camHint', true);
+  $('camHint').textContent = 'Запускаю камеру…';
+  startCamera();
+}
+
+async function send(){
+  if(!photoData) return;
+  if(!loc){
+    message('Определяю местоположение…','info');
+    try{ loc = await getLocation(); }catch(e){ message(e,'err'); return; }
+  }
+  $('send').disabled = true; $('retake').disabled = true;
+  message('Отправляю…','info');
+  try{
+    const r = await fetch(SCRIPT_URL, {method:'POST', body: JSON.stringify({
+      action:'checkin', initData: tg ? tg.initData : '', type, challenge,
+      lat: loc.lat, lng: loc.lng, acc: loc.acc, photo: photoData
+    })});
+    const j = await r.json();
+    if(j.ok){
+      message('✅ Отметка принята: '+j.store+', '+j.time+'\n'+(j.status||''),'ok');
+      if(tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+      show('afterShot', false);
+      setTimeout(()=>{ if(tg) tg.close(); }, 2500);
+    } else {
+      message('❌ '+j.error,'err');
+      if(tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+      $('send').disabled = false; $('retake').disabled = false;
+    }
+  }catch(e){
+    message('❌ Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.','err');
+    $('send').disabled = false; $('retake').disabled = false;
+  }
+}
+
+// ---- запуск ----
+(function init(){
+  if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#FF7A00'); }catch(e){} }
+  if(!tg || !tg.initData){
+    message('Откройте эту страницу через кнопку «📸 Отметиться» в Telegram-боте.','err');
+    show('stage', false); show('typeSeg', false); show('task', false);
+    return;
+  }
+  const u = tg.initDataUnsafe.user;
+  if(u) $('who').textContent = u.first_name + (u.last_name?' '+u.last_name:'') + ' · только живое фото из камеры';
+  document.querySelectorAll('#typeSeg button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#typeSeg button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); type = b.dataset.type;
+  });
+  $('shutter').onclick = takePhoto;
+  $('retake').onclick = retake;
+  $('send').onclick = send;
+  $('openSettings').onclick = ()=>{ try{ tg.LocationManager.openSettings(); }catch(e){} };
+  newChallenge();
+  startCamera();
+})();
+</script>
+</body>
+</html>
