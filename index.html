@@ -18,8 +18,6 @@
   .seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
   .seg button{flex:1;border:0;border-radius:9px;padding:10px;font-size:15px;font-weight:600;background:transparent;color:var(--text)}
   .seg button.on{background:var(--orange);color:#fff}
-  .task{background:#FFF1E2;color:#7a3a00;border-radius:14px;padding:12px 14px;font-size:17px;font-weight:700;text-align:center}
-  .task small{display:block;font-weight:500;font-size:13px;opacity:.8;margin-top:2px}
   .stage{position:relative;width:100%;aspect-ratio:3/4;background:#000;border-radius:18px;overflow:hidden}
   video,canvas#preview{width:100%;height:100%;object-fit:cover;display:block}
   video{transform:scaleX(-1)}
@@ -48,8 +46,6 @@
     <button data-type="out">🏁 Ухожу</button>
   </div>
 
-  <div class="task" id="task">…</div>
-
   <div class="stage" id="stage">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="preview" class="hidden"></canvas>
@@ -75,22 +71,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const $ = id => document.getElementById(id);
 let stream = null, photoData = null, loc = null, type = 'in', challenge = '';
 
-const TASKS = [
-  {t:'Покажите 1 палец ☝️', s:'один палец в кадре'},
-  {t:'Покажите 2 пальца ✌️', s:'два пальца в кадре'},
-  {t:'Покажите 3 пальца 🤟', s:'три пальца в кадре'},
-  {t:'Покажите 4 пальца 🖐', s:'четыре пальца в кадре'},
-  {t:'Покажите 5 пальцев ✋', s:'открытая ладонь'},
-  {t:'Палец вверх 👍', s:'большой палец вверх'},
-  {t:'Знак «OK» 👌', s:'жест OK рукой'},
-  {t:'Рука у щеки 🤚', s:'ладонь возле лица'},
-];
-
-function newChallenge(){
-  const x = TASKS[Math.floor(Math.random()*TASKS.length)];
-  challenge = x.t.replace(/\s*\S+$/u,'').trim();
-  $('task').innerHTML = x.t + '<small>Выполните задание в кадре — так видно, что фото сделано сейчас</small>';
-}
+function newChallenge(){ challenge = ''; }
 
 function show(el, on){ $(el).classList.toggle('hidden', !on); }
 function message(text, kind){ const m=$('msg'); m.className='msg '+(kind||'info'); m.textContent=text; m.classList.remove('hidden'); }
@@ -134,14 +115,13 @@ function stamp(ctx, w, h){
   const name = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? [tg.initDataUnsafe.user.first_name, tg.initDataUnsafe.user.last_name].filter(Boolean).join(' ') : '';
   const d = new Date();
   const dt = d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
-  const bar = Math.round(h*0.16);
+  const bar = Math.round(h*0.12);
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, h-bar, w, bar);
   ctx.fillStyle = '#FF7A00'; ctx.fillRect(0, h-bar, Math.round(w*0.012), bar);
   ctx.fillStyle = '#fff';
-  const f1 = Math.round(bar*0.28), f2 = Math.round(bar*0.22);
+  const f1 = Math.round(bar*0.34), f2 = Math.round(bar*0.27);
   ctx.font = '700 '+f1+'px Arial'; ctx.fillText((type==='in'?'Приход':'Уход')+' · '+dt, w*0.04, h-bar+f1*1.3);
   ctx.font = '500 '+f2+'px Arial'; ctx.fillText(name, w*0.04, h-bar+f1*1.3+f2*1.35);
-  ctx.fillText('Задание: '+challenge, w*0.04, h-bar+f1*1.3+f2*2.7);
 }
 
 function takePhoto(){
@@ -209,7 +189,7 @@ async function send(){
   if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#FF7A00'); }catch(e){} }
   if(!tg || !tg.initData){
     message('Откройте эту страницу через кнопку «📸 Отметиться» в Telegram-боте.','err');
-    show('stage', false); show('typeSeg', false); show('task', false);
+    show('stage', false); show('typeSeg', false);
     return;
   }
   const u = tg.initDataUnsafe.user;
