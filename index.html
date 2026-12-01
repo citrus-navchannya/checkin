@@ -26,7 +26,7 @@
   .primary{background:var(--orange);color:#fff}
   .ghost{background:var(--card);color:var(--text)}
   .row{display:flex;gap:10px}
-  .msg{border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.35}
+  .msg{border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.35;white-space:pre-line}
   .err{background:#FDECEC;color:#9b1c1c}
   .ok{background:#E7F6EC;color:#14532d}
   .info{background:var(--card);color:var(--text)}
@@ -82,14 +82,15 @@ window.smileReady = SMILE_CHECK ? (async () => {
     outputFaceBlendshapes: true, runningMode: 'IMAGE', numFaces: 1
   });
 })() : null;
-if (window.smileReady) window.smileReady.catch(e => console.warn('smile model', e));
+window.smileErr = '';
+if (window.smileReady) window.smileReady.catch(e => { window.smileErr = String(e && e.message || e); console.warn('smile model', e); });
 
 async function checkSmile(canvas){
   if(!window.smileReady) return {ok:true, skipped:true};
   let det = null;
   try{ det = await Promise.race([window.smileReady, new Promise(r=>setTimeout(()=>r(null), 10000))]); }catch(e){ det = null; }
-  if(!det) return {ok:true, skipped:true};           // модель не загрузилась — не блокируем отметку
-  let r; try{ r = det.detect(canvas); }catch(e){ return {ok:true, skipped:true}; }
+  if(!det) return {ok:true, skipped:true, why: window.smileErr || 'модель не успела загрузиться (10 сек)'};  // не блокируем отметку
+  let r; try{ r = det.detect(canvas); }catch(e){ return {ok:true, skipped:true, why: 'ошибка распознавания: ' + (e && e.message || e)}; }
   if(!r.faceBlendshapes || !r.faceBlendshapes.length) return {ok:false, reason:'face'};
   const cats = r.faceBlendshapes[0].categories;
   const g = n => (cats.find(c=>c.categoryName===n) || {score:0}).score;
@@ -173,6 +174,7 @@ async function takePhoto(){
       busy = false; return;   // камера продолжает работать — можно сразу переснять
     }
     clearMsg();
+    window.smileNote = res.skipped ? ('⚠️ Проверка улыбки не сработала: ' + res.why) : ('😊 Улыбка засчитана (' + Math.round(res.score*100) + '%)');
   }
   stamp(ctx, W, H);
   photoData = c.toDataURL('image/jpeg', 0.8);
@@ -182,7 +184,7 @@ async function takePhoto(){
   // геопозиция в момент снимка
   loc = null; message('Определяю местоположение…','info');
   busy = false;
-  getLocation().then(l=>{ loc=l; message('📍 Местоположение получено' + (l.acc?(' (±'+Math.round(l.acc)+' м)'):'') + '. Можно отправлять.','ok'); })
+  getLocation().then(l=>{ loc=l; message((window.smileNote ? window.smileNote + '\n' : '') + '📍 Местоположение получено' + (l.acc?(' (±'+Math.round(l.acc)+' м)'):'') + '. Можно отправлять.','ok'); })
                .catch(e=>{ message(e,'err'); });
 }
 
