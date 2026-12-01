@@ -43,7 +43,7 @@
     <p class="sub" id="who">Цитрус · только живое фото из камеры</p>
   </div>
 
-  <div class="greet" id="greet">☀️ Доброе утро!<small>Продуктивного дня 💪 Улыбнитесь в кадр 😊</small></div>
+  <div class="greet" id="greet">☀️ Доброе утро!<small>Продуктивного дня 💪<br>Улыбнитесь в кадр 😊</small></div>
 
   <div class="stage" id="stage">
     <video id="video" playsinline autoplay muted></video>
@@ -68,7 +68,7 @@ const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzjciXvljaSbDfbOy-Zy
 
 const tg = window.Telegram && window.Telegram.WebApp;
 const $ = id => document.getElementById(id);
-let stream = null, photoData = null, loc = null, type = 'in', challenge = '', busy = false;
+let stream = null, photoData = null, loc = null, type = 'in', challenge = '', busy = false, userName = '';
 
 /* ===== Проверка улыбки (MediaPipe, работает прямо на телефоне) ===== */
 const SMILE_CHECK = true;   // false — выключить проверку улыбки
@@ -99,6 +99,10 @@ async function checkSmile(canvas){
 }
 
 function newChallenge(){ challenge = ''; }
+
+function setGreeting(name){
+  $('greet').innerHTML = '☀️ Доброе утро' + (name ? ', ' + name.replace(/[<>&]/g,'') : '') + '!<small>Продуктивного дня 💪<br>Улыбнитесь в кадр 😊</small>';
+}
 
 function show(el, on){ $(el).classList.toggle('hidden', !on); }
 function message(text, kind){ const m=$('msg'); m.className='msg '+(kind||'info'); m.textContent=text; m.classList.remove('hidden'); }
@@ -139,7 +143,7 @@ function getLocation(){
 }
 
 function stamp(ctx, w, h){
-  const name = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? [tg.initDataUnsafe.user.first_name, tg.initDataUnsafe.user.last_name].filter(Boolean).join(' ') : '';
+  const name = userName;
   const d = new Date();
   const dt = d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   const bar = Math.round(h*0.12);
@@ -234,7 +238,15 @@ async function send(){
     return;
   }
   const u = tg.initDataUnsafe.user;
-  if(u) $('who').textContent = u.first_name + (u.last_name?' '+u.last_name:'') + ' · только живое фото из камеры';
+  if(u){
+    userName = [u.first_name, u.last_name].filter(Boolean).join(' ');   // для штампа на фото
+    setGreeting('');
+    $('who').textContent = userName + ' · только живое фото из камеры';
+  }
+  // обращение по нику (список в Code.gs / лист «Сотрудники»)
+  fetch(SCRIPT_URL + '?action=me&initData=' + encodeURIComponent(tg.initData))
+    .then(r => r.json()).then(j => { if(j.ok && j.name) setGreeting(j.name); })
+    .catch(()=>{ if(u) setGreeting(u.username || u.first_name || ''); });
   $('shutter').onclick = takePhoto;
   $('retake').onclick = retake;
   $('send').onclick = send;
