@@ -46,7 +46,7 @@
     <p class="sub" id="who">Цитрус · только живое фото из камеры</p>
   </div>
 
-  <div class="greet" id="greet">☀️ Доброе утро!<small>Продуктивного дня 💪<br>Улыбнитесь в кадр 😊</small></div>
+  <div class="greet" id="greet">☀️ Доброе утро!<small>Продуктивного дня 💪<br>Слегка улыбнитесь в кадр 🙂</small></div>
 
   <div class="stage" id="stage">
     <video id="video" playsinline autoplay muted></video>
@@ -75,7 +75,7 @@ let stream = null, photoData = null, loc = null, type = 'in', challenge = '', bu
 
 /* ===== Проверка улыбки (MediaPipe, работает прямо на телефоне) ===== */
 const SMILE_CHECK = true;   // false — выключить проверку улыбки
-const SMILE_MIN = 0.35;     // насколько сильной должна быть улыбка (0…1). Меньше — мягче
+const SMILE_MIN = 0.15;     // насколько сильной должна быть улыбка (0…1). Меньше — мягче
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 window.smileReady = SMILE_CHECK ? (async () => {
   const { FaceLandmarker, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
@@ -121,7 +121,7 @@ function setGreeting(name){
   const safe = (name || '').replace(/[<>&"]/g,'');
   const beat = isBeat(name);
   const heart = (beat || (HEART_ALL && safe)) ? '<span class="heart' + (beat ? ' beat' : '') + '">' + HEART_SVG + '</span>' : '';
-  $('greet').innerHTML = '☀️ Доброе утро' + (safe ? ', ' + safe + heart : heart) + '!<small>Продуктивного дня 💪<br>Улыбнитесь в кадр 😊</small>';
+  $('greet').innerHTML = '☀️ Доброе утро' + (safe ? ', ' + safe + heart : heart) + '!<small>Продуктивного дня 💪<br>Слегка улыбнитесь в кадр 🙂</small>';
 }
 
 function show(el, on){ $(el).classList.toggle('hidden', !on); }
@@ -194,7 +194,7 @@ async function takePhoto(){
     const res = await checkSmile(c);
     if(!res.ok){
       if(tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
-      message(res.reason === 'face' ? '🙈 Не видно лица. Посмотрите в камеру и попробуйте ещё раз.' : '😅 Не катит фото — улыбнись! И нажми кнопку ещё раз.', 'err');
+      message(res.reason === 'face' ? '🙈 Не видно лица. Посмотрите в камеру и попробуйте ещё раз.' : '😅 Не катит фото — улыбнись хоть чуть-чуть 🙂 И нажми кнопку ещё раз.', 'err');
       busy = false; return;   // камера продолжает работать — можно сразу переснять
     }
     clearMsg();
