@@ -321,17 +321,21 @@ async function send(){
 
 // ---- нужна ли улыбка в этом магазине (настройка руководителя в таблице) ----
 let smileRequired = true;
+function applySmile(j){
+  if(j && j.ok && j.smile === false && smileRequired){
+    smileRequired = false; stopMeter();
+    $('stage').querySelector('.meter').classList.add('hidden');
+    $('stage').classList.remove('smiling');
+    if(!photoData) $('smileLbl').textContent = 'Посмотрите в камеру 📸';
+    if(/улыбнись/i.test($('msg').textContent)) clearMsg();
+  }
+}
 function loadSmileSetting(){
-  getLocation().then(l => fetch(SCRIPT_URL + '?action=cfg&lat=' + l.lat + '&lng=' + l.lng + '&initData=' + encodeURIComponent(tg.initData)))
-    .then(r => r.json())
-    .then(j => {
-      if(j && j.ok && j.smile === false && !photoData){
-        smileRequired = false; stopMeter();
-        $('stage').querySelector('.meter').classList.add('hidden');
-        $('stage').classList.remove('smiling');
-        $('smileLbl').textContent = 'Посмотрите в камеру 📸';
-      }
-    }).catch(()=>{});
+  const base = SCRIPT_URL + '?action=cfg&initData=' + encodeURIComponent(tg.initData);
+  // 1) сразу, без геопозиции — личная настройка сотрудника («Без улыбки» в листе «Сотрудники»)
+  fetch(base).then(r => r.json()).then(applySmile).catch(()=>{});
+  // 2) по геопозиции — настройка руководителя магазина
+  getLocation().then(l => fetch(base + '&lat=' + l.lat + '&lng=' + l.lng)).then(r => r.json()).then(applySmile).catch(()=>{});
 }
 
 // ---- живая полоска улыбки ----
