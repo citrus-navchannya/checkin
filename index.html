@@ -18,7 +18,7 @@
   .seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
   .seg button{flex:1;border:0;border-radius:9px;padding:10px;font-size:15px;font-weight:600;background:transparent;color:var(--text)}
   .seg button.on{background:var(--orange);color:#fff}
-  .stage{position:relative;width:100%;aspect-ratio:3/4;background:#000;border-radius:18px;overflow:hidden}
+  .stage{position:relative;width:100%;aspect-ratio:3/4;transition:aspect-ratio .2s;background:#000;border-radius:18px;overflow:hidden}
   video,canvas#preview{width:100%;height:100%;object-fit:cover;display:block}
   video{transform:scaleX(-1)}
   .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px;font-size:15px}
@@ -36,6 +36,7 @@
   .heart{display:inline-block;width:1.05em;height:1.05em;vertical-align:-0.15em;margin-left:6px;filter:drop-shadow(0 2px 4px rgba(180,0,40,.45))}
   .heart.beat{animation:beat 1.2s ease-in-out infinite;transform-origin:50% 60%}
   @keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.25)}30%{transform:scale(1)}45%{transform:scale(1.15)}}
+  .stage.land{aspect-ratio:4/3}
   .shutter{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--orange);position:absolute;left:50%;bottom:16px;transform:translateX(-50%);box-shadow:0 2px 10px rgba(0,0,0,.4)}
 </style>
 </head>
@@ -132,11 +133,22 @@ async function startCamera(){
   try{
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:1280}, height:{ideal:1280}}, audio:false});
     const v = $('video'); v.srcObject = stream; await v.play();
+    fitStage();
     show('camHint', false); show('shutter', true);
   }catch(e){
     $('camHint').textContent = 'Нет доступа к камере. Разрешите Telegram доступ к камере в настройках телефона и откройте отметку заново.';
   }
 }
+/* ===== Ориентация: телефон горизонтально — фото горизонтальное ===== */
+function isLandscape(){
+  const v = $('video');
+  if(v && v.videoWidth && v.videoHeight) return v.videoWidth > v.videoHeight;
+  return window.innerWidth > window.innerHeight;
+}
+function fitStage(){ $('stage').classList.toggle('land', isLandscape()); }
+window.addEventListener('resize', fitStage);
+window.addEventListener('orientationchange', ()=>setTimeout(fitStage, 300));
+
 function stopCamera(){ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } }
 
 function getLocation(){
@@ -166,7 +178,7 @@ function stamp(ctx, w, h){
   const name = userName;
   const d = new Date();
   const dt = d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
-  const bar = Math.round(h*0.12);
+  const bar = Math.round(Math.min(w,h)*0.12);
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, h-bar, w, bar);
   ctx.fillStyle = '#FF7A00'; ctx.fillRect(0, h-bar, Math.round(w*0.012), bar);
   ctx.fillStyle = '#fff';
@@ -178,9 +190,10 @@ function stamp(ctx, w, h){
 async function takePhoto(){
   const v = $('video'); if(!v.videoWidth || busy) return;
   busy = true;
-  const maxW = 1080, ratio = 4/3;
+  const land = v.videoWidth > v.videoHeight;
+  const maxW = land ? 1440 : 1080, ratio = land ? 3/4 : 4/3;   // высота / ширина
   let sw = v.videoWidth, sh = v.videoHeight;
-  // обрезка до 3:4 (портрет)
+  // обрезка: вертикально 3:4, горизонтально 4:3
   let cw = sw, ch = Math.round(sw*ratio);
   if(ch > sh){ ch = sh; cw = Math.round(sh/ratio); }
   const sx = (sw-cw)/2, sy = (sh-ch)/2;
@@ -251,7 +264,7 @@ async function send(){
 
 // ---- запуск ----
 (function init(){
-  if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#FF7A00'); }catch(e){} }
+  if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#FF7A00'); }catch(e){} try{ if(tg.unlockOrientation) tg.unlockOrientation(); }catch(e){} }
   if(!tg || !tg.initData){
     message('Откройте эту страницу через кнопку «📸 Отметиться» в Telegram-боте.','err');
     show('stage', false);
