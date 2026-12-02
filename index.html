@@ -7,44 +7,73 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root{
-    --orange:#FF7A00; --bg:var(--tg-theme-bg-color,#fff); --text:var(--tg-theme-text-color,#111);
-    --hint:var(--tg-theme-hint-color,#8a8a8a); --card:var(--tg-theme-secondary-bg-color,#f3f3f3);
+    --orange:#FF7A00; --orange2:#FFA41B;
+    --bg:var(--tg-theme-bg-color,#f6f4f1); --text:var(--tg-theme-text-color,#1b1b1b);
+    --hint:var(--tg-theme-hint-color,#8a8a8a); --card:var(--tg-theme-secondary-bg-color,#ffffff);
+    --line:rgba(0,0,0,.06);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
-  .wrap{max-width:520px;margin:0 auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:12px;min-height:100vh}
-  h1{font-size:20px;margin:4px 0 0}
-  .sub{color:var(--hint);font-size:14px;margin:0}
-  .seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
-  .seg button{flex:1;border:0;border-radius:9px;padding:10px;font-size:15px;font-weight:600;background:transparent;color:var(--text)}
-  .seg button.on{background:var(--orange);color:#fff}
-  .stage{position:relative;width:100%;aspect-ratio:3/4;transition:aspect-ratio .2s;background:#000;border-radius:18px;overflow:hidden}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  .wrap{max-width:520px;margin:0 auto;padding:12px 14px 22px;display:flex;flex-direction:column;gap:12px;min-height:100vh}
+
+  .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--orange),var(--orange2));display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:20px;box-shadow:0 4px 12px rgba(255,122,0,.35);flex:none}
+  h1{font-size:18px;margin:0;font-weight:800;letter-spacing:-.2px}
+  .sub{color:var(--hint);font-size:13px;margin:1px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clock{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+  .clock b{display:block;font-size:20px;font-weight:800;letter-spacing:-.3px}
+  .clock span{font-size:12px;color:var(--hint)}
+
+  .greet{position:relative;overflow:hidden;color:#fff;font-weight:800;font-size:20px;line-height:1.25;padding:14px 16px;border-radius:18px;background:linear-gradient(120deg,#FF6A00 0%,#FF8A00 55%,#FFB238 100%);box-shadow:0 8px 20px rgba(255,122,0,.28)}
+  .greet::after{content:"";position:absolute;right:-30px;top:-40px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.14)}
+  .greet small{display:block;font-weight:600;font-size:14px;opacity:.95;margin-top:4px;line-height:1.4}
+
+  .stage{position:relative;width:100%;aspect-ratio:3/4;transition:aspect-ratio .2s;background:#111;border-radius:24px;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+  .stage.land{aspect-ratio:4/3}
   video,canvas#preview{width:100%;height:100%;object-fit:cover;display:block}
   video{transform:scaleX(-1)}
-  .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px;font-size:15px}
-  .btn{border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700;width:100%}
-  .primary{background:var(--orange);color:#fff}
-  .ghost{background:var(--card);color:var(--text)}
+  .guide{position:absolute;left:50%;top:44%;width:58%;aspect-ratio:3/4;transform:translate(-50%,-50%);border:2.5px dashed rgba(255,255,255,.75);border-radius:50%;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.18)}
+  .stage.land .guide{width:36%}
+  .live{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:700;letter-spacing:.3px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .live i{width:8px;height:8px;border-radius:50%;background:#ff3b30;animation:blink 1.2s infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .stage.shot .guide,.stage.shot .live{display:none}
+  .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px;font-size:15px;line-height:1.4}
+  .shutter{width:78px;height:78px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.9);position:absolute;left:50%;bottom:18px;transform:translateX(-50%);box-shadow:0 4px 16px rgba(0,0,0,.35);transition:transform .1s}
+  .shutter::after{content:"";position:absolute;inset:7px;border-radius:50%;background:linear-gradient(135deg,var(--orange),var(--orange2))}
+  .shutter:active{transform:translateX(-50%) scale(.92)}
+
+  .btn{border:0;border-radius:16px;padding:16px;font-size:17px;font-weight:700;width:100%;transition:transform .1s,opacity .2s}
+  .btn:active{transform:scale(.97)}
+  .btn:disabled{opacity:.55}
+  .primary{background:linear-gradient(135deg,var(--orange),var(--orange2));color:#fff;box-shadow:0 6px 16px rgba(255,122,0,.3)}
+  .ghost{background:var(--card);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
   .row{display:flex;gap:10px}
-  .msg{border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.35;white-space:pre-line}
+
+  .msg{border-radius:14px;padding:12px 14px;font-size:15px;line-height:1.4;white-space:pre-line;animation:pop .2s ease-out}
+  @keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
   .err{background:#FDECEC;color:#9b1c1c}
   .ok{background:#E7F6EC;color:#14532d}
-  .info{background:var(--card);color:var(--text)}
+  .info{background:var(--card);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
   .hidden{display:none!important}
-  .greet{text-align:center;color:#fff;font-weight:800;font-size:20px;line-height:1.25;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(255,122,0,.92),rgba(255,160,40,.88));box-shadow:0 4px 14px rgba(0,0,0,.25)}
-  .greet small{display:block;font-weight:600;font-size:15px;opacity:.95}
+
   .heart{display:inline-block;width:1.05em;height:1.05em;vertical-align:-0.15em;margin-left:6px;filter:drop-shadow(0 2px 4px rgba(180,0,40,.45))}
   .heart.beat{animation:beat 1.2s ease-in-out infinite;transform-origin:50% 60%}
   @keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.25)}30%{transform:scale(1)}45%{transform:scale(1.15)}}
-  .stage.land{aspect-ratio:4/3}
-  .shutter{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--orange);position:absolute;left:50%;bottom:16px;transform:translateX(-50%);box-shadow:0 2px 10px rgba(0,0,0,.4)}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div>
-    <h1>Отметка на смене</h1>
-    <p class="sub" id="who">Цитрус · только живое фото из камеры</p>
+  <div class="top">
+    <div class="brand">
+      <div class="logo">Ц</div>
+      <div style="min-width:0">
+        <h1>Отметка на смене</h1>
+        <p class="sub" id="who">Цитрус · только живое фото</p>
+      </div>
+    </div>
+    <div class="clock"><b id="clockT">--:--</b><span id="clockD"></span></div>
   </div>
 
   <div class="greet" id="greet">☀️ Доброе утро!<small>Продуктивного дня 💪<br>Слегка улыбнитесь в кадр 🙂</small></div>
@@ -52,13 +81,15 @@
   <div class="stage" id="stage">
     <video id="video" playsinline autoplay muted></video>
     <canvas id="preview" class="hidden"></canvas>
+    <div class="guide" aria-hidden="true"></div>
+    <div class="live"><i></i>LIVE</div>
     <div class="hint" id="camHint">Запускаю камеру…</div>
     <button class="shutter hidden" id="shutter" aria-label="Сделать фото"></button>
   </div>
 
   <div class="row hidden" id="afterShot">
-    <button class="btn ghost" id="retake">Переснять</button>
-    <button class="btn primary" id="send">Отправить</button>
+    <button class="btn ghost" id="retake">↺ Переснять</button>
+    <button class="btn primary" id="send">Отправить ➜</button>
   </div>
 
   <div class="msg hidden" id="msg"></div>
@@ -215,7 +246,7 @@ async function takePhoto(){
   }
   stamp(ctx, W, H);
   photoData = c.toDataURL('image/jpeg', 0.8);
-  show('video', false); show('shutter', false); show('preview', true); show('afterShot', true);
+  show('video', false); show('shutter', false); show('preview', true); show('afterShot', true); $('stage').classList.add('shot');
   if(tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
   stopCamera();
   // геопозиция в момент снимка
@@ -227,7 +258,7 @@ async function takePhoto(){
 
 function retake(){
   photoData = null; loc = null; clearMsg(); newChallenge();
-  show('preview', false); show('afterShot', false); show('video', true); show('camHint', true);
+  show('preview', false); show('afterShot', false); $('stage').classList.remove('shot'); show('video', true); show('camHint', true);
   $('camHint').textContent = 'Запускаю камеру…';
   startCamera();
 }
@@ -262,6 +293,14 @@ async function send(){
   }
 }
 
+// ---- часы в шапке ----
+function tick(){
+  const d = new Date();
+  $('clockT').textContent = d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  $('clockD').textContent = d.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'});
+}
+tick(); setInterval(tick, 10000);
+
 // ---- запуск ----
 (function init(){
   if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#FF7A00'); }catch(e){} try{ if(tg.unlockOrientation) tg.unlockOrientation(); }catch(e){} }
@@ -274,7 +313,7 @@ async function send(){
   if(u){
     userName = [u.first_name, u.last_name].filter(Boolean).join(' ');   // для штампа на фото
     setGreeting('');
-    $('who').textContent = userName + ' · только живое фото из камеры';
+    $('who').textContent = userName + ' · только живое фото';
   }
   // обращение по нику (список в Code.gs / лист «Сотрудники»)
   fetch(SCRIPT_URL + '?action=me&initData=' + encodeURIComponent(tg.initData))
