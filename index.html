@@ -171,26 +171,58 @@ window.addEventListener('orientationchange', ()=>setTimeout(fitStage, 300));
 
 function stopCamera(){ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } }
 
+/* ===== Геопозиция: быстро ===== 
+   — ищем сразу при открытии и запоминаем на 2 минуты (к снимку уже готово);
+   — берём первую точку с точностью до 60 м, а через 5 сек — лучшую, что есть;
+   — параллельно спрашиваем и телефон через Telegram, и браузер: кто быстрее. */
+let lastLoc = null, locInflight = null;
 function getLocation(){
+  if(lastLoc && Date.now() - lastLoc.t < 120000) return Promise.resolve(lastLoc);
+  if(locInflight) return locInflight;
+  locInflight = findLocation().then(
+    l => { l.t = Date.now(); lastLoc = l; locInflight = null; return l; },
+    e => { locInflight = null; throw e; });
+  return locInflight;
+}
+function findLocation(){
   return new Promise((resolve, reject)=>{
-    const browserGeo = () => {
-      if(!navigator.geolocation) return reject('Геопозиция недоступна на этом устройстве.');
-      navigator.geolocation.getCurrentPosition(
-        p => resolve({lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}),
-        e => reject('Не удалось определить местоположение. Включите геолокацию и разрешите доступ Telegram.'),
-        {enableHighAccuracy:true, timeout:20000, maximumAge:0});
+    let best = null, done = false, watchId = null, soft = false, fails = 0, sources = 0;
+    const GOOD = 60;
+    const finish = () => {
+      if(done || !best) return; done = true;
+      if(watchId !== null) try{ navigator.geolocation.clearWatch(watchId); }catch(e){}
+      clearTimeout(t1); clearTimeout(t2); resolve(best);
     };
+    const add = l => {
+      if(done || !l || !isFinite(l.lat)) return;
+      if(!best || (l.acc || 9999) < (best.acc || 9999)) best = l;
+      if((best.acc || 9999) <= GOOD || soft) finish();
+    };
+    const fail = msg => { fails++; if(fails >= sources && !best && !done){ done = true; clearTimeout(t1); clearTimeout(t2); reject(msg); } };
+    const t1 = setTimeout(()=>{ soft = true; finish(); }, 5000);      // через 5 сек — берём лучшее
+    const t2 = setTimeout(()=>{ if(!done){ if(best) finish(); else { done = true; reject('Не удалось определить местоположение. Включите геолокацию (GPS) и попробуйте ещё раз.'); } } }, 25000);
+
+    // 1) Браузер: быстрая сетевая точка + уточнение GPS
+    if(navigator.geolocation){
+      sources++;
+      const ok = p => add({lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy});
+      const bad = e => fail(e && e.code === 1 ? 'Нет доступа к местоположению. Разрешите Telegram доступ к геолокации в настройках телефона.' : 'Не удалось определить местоположение. Включите геолокацию (GPS).');
+      navigator.geolocation.getCurrentPosition(ok, ()=>{}, {enableHighAccuracy:false, timeout:4000, maximumAge:60000});
+      try{ watchId = navigator.geolocation.watchPosition(ok, bad, {enableHighAccuracy:true, timeout:20000, maximumAge:15000}); }catch(e){ bad(); }
+    }
+    // 2) Telegram (новые версии)
     const lm = tg && tg.LocationManager;
     if(lm && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')){
+      sources++;
       lm.init(()=>{
-        if(!lm.isLocationAvailable) return browserGeo();
+        if(!lm.isLocationAvailable) return fail('Геопозиция недоступна.');
         lm.getLocation(l=>{
-          if(l) resolve({lat:l.latitude, lng:l.longitude, acc:l.horizontal_accuracy||0});
-          else if(lm.isAccessRequested && !lm.isAccessGranted){ show('openSettings', true); reject('Нет доступа к местоположению. Нажмите «Открыть настройки доступа» и разрешите его.'); }
-          else browserGeo();
+          if(l) add({lat:l.latitude, lng:l.longitude, acc:l.horizontal_accuracy||0});
+          else { if(lm.isAccessRequested && !lm.isAccessGranted) show('openSettings', true); fail('Нет доступа к местоположению. Нажмите «Открыть настройки доступа» и разрешите его.'); }
         });
       });
-    } else browserGeo();
+    }
+    if(!sources){ done = true; clearTimeout(t1); clearTimeout(t2); reject('Геопозиция недоступна на этом устройстве.'); }
   });
 }
 
