@@ -303,10 +303,11 @@ async function send(){
     })});
     const j = await r.json();
     if(j.ok){
-      message('✅ Отметка принята: '+j.store+', '+j.time+'\n'+(j.status||''),'ok');
-      if(tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+      const penalty = /балла/.test(j.status||'');
+      message('✅ Отметка принята: '+j.store+', '+j.time+'\n'+(j.status||''), penalty ? 'err' : 'ok');
+      if(tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(penalty ? 'warning' : 'success');
       show('afterShot', false);
-      setTimeout(()=>{ if(tg) tg.close(); }, 2500);
+      setTimeout(()=>{ if(tg) tg.close(); }, penalty ? 6000 : 2500);   // опоздавшему — дольше, чтобы успел прочитать
     } else {
       message('❌ '+j.error,'err');
       if(tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
