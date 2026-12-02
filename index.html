@@ -75,7 +75,7 @@ let stream = null, photoData = null, loc = null, type = 'in', challenge = '', bu
 
 /* ===== Проверка улыбки (MediaPipe, работает прямо на телефоне) ===== */
 const SMILE_CHECK = true;   // false — выключить проверку улыбки
-const SMILE_MIN = 0.15;     // насколько сильной должна быть улыбка (0…1). Меньше — мягче
+const SMILE_MIN = 0.10;     // насколько сильной должна быть улыбка (0…1). Меньше — мягче
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 window.smileReady = SMILE_CHECK ? (async () => {
   const { FaceLandmarker, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
