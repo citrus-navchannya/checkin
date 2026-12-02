@@ -222,7 +222,7 @@ async function takePhoto(){
   const ctx = c.getContext('2d');
   ctx.save(); ctx.translate(W,0); ctx.scale(-1,1); ctx.drawImage(v, sx, sy, cw, ch, 0, 0, W, H); ctx.restore();
 
-  if(SMILE_CHECK){
+  if(SMILE_CHECK && smileRequired){
     message('Проверяю улыбку… 😊','info');
     const res = await checkSmile(c);
     if(!res.ok){
@@ -252,7 +252,7 @@ function retake(){
   photoData = null; loc = null; clearMsg(); newChallenge();
   show('preview', false); show('afterShot', false); $('stage').classList.remove('shot'); show('video', true); show('camHint', true);
   $('camHint').textContent = 'Запускаю камеру…';
-  $('stage').classList.remove('smiling'); $('meterBar').style.width = '0'; $('smileLbl').textContent = 'Слегка улыбнитесь 🙂';
+  $('stage').classList.remove('smiling'); $('meterBar').style.width = '0'; $('smileLbl').textContent = smileRequired ? 'Слегка улыбнитесь 🙂' : 'Посмотрите в камеру 📸';
   startCamera();
 }
 
@@ -286,6 +286,21 @@ async function send(){
   }
 }
 
+// ---- нужна ли улыбка в этом магазине (настройка руководителя в таблице) ----
+let smileRequired = true;
+function loadSmileSetting(){
+  getLocation().then(l => fetch(SCRIPT_URL + '?action=cfg&lat=' + l.lat + '&lng=' + l.lng + '&initData=' + encodeURIComponent(tg.initData)))
+    .then(r => r.json())
+    .then(j => {
+      if(j && j.ok && j.smile === false && !photoData){
+        smileRequired = false; stopMeter();
+        $('stage').querySelector('.meter').classList.add('hidden');
+        $('stage').classList.remove('smiling');
+        $('smileLbl').textContent = 'Посмотрите в камеру 📸';
+      }
+    }).catch(()=>{});
+}
+
 // ---- живая полоска улыбки ----
 let meterTimer = null, meterBusy = false;
 const mc = document.createElement('canvas');
@@ -315,7 +330,7 @@ async function meterStep(){
   meterBusy = false;
 }
 function startMeter(){
-  if(!SMILE_CHECK || !window.smileReady){ $('stage').querySelector('.meter').classList.add('hidden'); return; }
+  if(!SMILE_CHECK || !smileRequired || !window.smileReady){ $('stage').querySelector('.meter').classList.add('hidden'); return; }
   stopMeter(); meterTimer = setInterval(meterStep, 450);
 }
 function stopMeter(){ if(meterTimer){ clearInterval(meterTimer); meterTimer = null; } }
@@ -375,6 +390,7 @@ tick(); setInterval(tick, 10000);
   $('openSettings').onclick = ()=>{ try{ tg.LocationManager.openSettings(); }catch(e){} };
   newChallenge();
   startCamera();
+  loadSmileSetting();
 })();
 </script>
 </body>
