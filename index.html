@@ -152,14 +152,49 @@ function show(el, on){ $(el).classList.toggle('hidden', !on); }
 function message(text, kind){ const m=$('msg'); m.className='msg '+(kind||'info'); m.textContent=text; m.classList.remove('hidden'); }
 function clearMsg(){ $('msg').classList.add('hidden'); show('openSettings', false); }
 
+/* ===== Камера =====
+   Если камера не запустилась за 8 сек (на Android бывает, когда одновременно
+   всплывают запросы камеры и геолокации) — показываем кнопку «Повторить». */
+let camTry = 0;
+function camFail(text){
+  const h = $('camHint');
+  h.innerHTML = '';
+  const p = document.createElement('div'); p.textContent = text; p.style.marginBottom = '14px';
+  const b = document.createElement('button');
+  b.textContent = '🔄 Запустить камеру'; b.className = 'btn primary'; b.style.width = 'auto'; b.style.padding = '12px 22px'; b.style.fontSize = '16px';
+  b.onclick = () => { h.textContent = 'Запускаю камеру…'; startCamera(); };
+  h.appendChild(p); h.appendChild(b); show('camHint', true);
+}
+async function openStream(){
+  const tries = [
+    {video:{facingMode:'user', width:{ideal:1280}, height:{ideal:1280}}, audio:false},
+    {video:{facingMode:'user'}, audio:false},
+    {video:true, audio:false}
+  ];
+  let last;
+  for(const c of tries){ try{ return await navigator.mediaDevices.getUserMedia(c); }catch(e){ last = e; if(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) break; } }
+  throw last;
+}
 async function startCamera(){
+  const my = ++camTry;
+  if(stream){ try{ stream.getTracks().forEach(t=>t.stop()); }catch(e){} stream = null; }
+  const timer = setTimeout(()=>{ if(my === camTry && !stream) camFail('Камера не запускается. Нажмите кнопку ниже. Если не поможет — закройте отметку и откройте заново.'); }, 8000);
   try{
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:1280}, height:{ideal:1280}}, audio:false});
-    const v = $('video'); v.srcObject = stream; await v.play();
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw {name:'NoMedia'};
+    const st = await openStream();
+    if(my !== camTry){ st.getTracks().forEach(t=>t.stop()); return; }
+    stream = st;
+    const v = $('video'); v.srcObject = stream;
+    try{ await v.play(); }catch(e){ /* на некоторых Android play() требует касания */ }
+    clearTimeout(timer);
     fitStage(); startMeter();
     show('camHint', false); show('shutter', true);
   }catch(e){
-    $('camHint').textContent = 'Нет доступа к камере. Разрешите Telegram доступ к камере в настройках телефона и откройте отметку заново.';
+    clearTimeout(timer);
+    if(my !== camTry) return;
+    camFail(e && e.name === 'NotAllowedError'
+      ? 'Нет доступа к камере. Разрешите Telegram доступ к камере (Настройки телефона → Приложения → Telegram → Разрешения) и нажмите кнопку.'
+      : 'Не удалось запустить камеру. Нажмите кнопку, чтобы попробовать ещё раз.');
   }
 }
 /* ===== Ориентация: телефон горизонтально — фото горизонтальное ===== */
@@ -449,8 +484,7 @@ tick(); setInterval(tick, 10000);
   $('send').onclick = send;
   $('openSettings').onclick = ()=>{ try{ tg.LocationManager.openSettings(); }catch(e){} };
   newChallenge();
-  startCamera();
-  loadSmileSetting();
+  startCamera().finally(() => setTimeout(loadSmileSetting, 300));
 })();
 </script>
 </body>
