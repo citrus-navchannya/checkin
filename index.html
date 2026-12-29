@@ -144,7 +144,8 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-let segSettled = false, bgGeoDone = false;
+const APP_VER = '16';
+let segSettled = false, bgGeoDone = false, bgStatus = '', bgErr = '';
 // fromGeo = фон по геопозиции (точный); без неё — по магазину последней отметки (чтобы успеть заранее)
 function setBackground(url, fromGeo){
   if(fromGeo) bgGeoDone = true;
@@ -176,10 +177,10 @@ function drawCover(ctx, img, W, H){
 // raw — кадр без штампа; возвращает холст с человеком на фоне магазина или null
 async function composeBackground(raw){
   if(!bgImg || !segReady) return null;
-  let seg; try{ seg = await Promise.race([segReady, new Promise(r => setTimeout(() => r(null), 6000))]); }catch(e){ return null; }
+  let seg; try{ seg = await Promise.race([segReady, new Promise(r => setTimeout(() => r(null), 6000))]); }catch(e){ bgErr = 'model: ' + (e && e.message || e); return null; }
   if(!seg) return null;
   const W = raw.width, H = raw.height;
-  let res; try{ res = seg.segment(raw); }catch(e){ return null; }
+  let res; try{ res = seg.segment(raw); }catch(e){ bgErr = 'segment: ' + (e && e.message || e); return null; }
   const m = res && res.confidenceMasks && res.confidenceMasks[0]; if(!m) return null;
   const mw = m.width, mh = m.height, f = m.getAsFloat32Array();
   // где человек: в центре кадра уверенность должна быть выше, чем по углам
@@ -389,7 +390,7 @@ async function takePhoto(){
     window.smileNote = res.skipped ? ('⚠️ Проверка улыбки не сработала: ' + res.why) : ('😊 Улыбка засчитана (' + Math.round(res.score*100) + '%)');
   }
   stopMeter();
-  photoBgData = null;
+  photoBgData = null; bgStatus = 'нет фона у магазина';
   let raw = null;
   raw = document.createElement('canvas'); raw.width = W; raw.height = H; raw.getContext('2d').drawImage(c, 0, 0);
   stamp(ctx, W, H);
@@ -397,7 +398,8 @@ async function takePhoto(){
   photoData = c.toDataURL('image/jpeg', 0.8);          // оригинал — руководителю в отчёт
   if((bgUrl && !(bgImg && segSettled)) || (!bgUrl && !bgGeoDone)){ if(bgUrl) message('Накладываю фон магазина…','info'); await waitBackground(6000); }
   if(raw && bgUrl){
-    let bgc = null; try{ bgc = await composeBackground(raw); }catch(e){ console.warn('bg', e); }
+    let bgc = null; bgErr = ''; try{ bgc = await composeBackground(raw); }catch(e){ bgErr = 'compose: ' + (e && e.message || e); }
+    bgStatus = bgc ? 'ok' : (!bgImg ? 'картинка не загрузилась' : (!segSettled ? 'вырезалка не загрузилась' : ('не вырезалось ' + bgErr)));
     if(bgc){
       stamp(bgc.getContext('2d'), W, H);
       photoBgData = bgc.toDataURL('image/jpeg', 0.8);  // с фоном магазина — в рабочий чат
@@ -435,7 +437,7 @@ async function send(){
   try{
     const r = await fetch(SCRIPT_URL, {method:'POST', body: JSON.stringify({
       action:'checkin', initData: tg ? tg.initData : '', type, challenge,
-      lat: loc.lat, lng: loc.lng, acc: loc.acc, photo: photoData, photoBg: photoBgData || ''
+      lat: loc.lat, lng: loc.lng, acc: loc.acc, photo: photoData, photoBg: photoBgData || '', bgInfo: 'v' + APP_VER + ' ' + bgStatus
     })});
     const j = await r.json();
     if(j.ok){
@@ -556,7 +558,7 @@ function confetti(){
 // ---- часы в шапке ----
 function tick(){
   const d = new Date();
-  $('clockT').textContent = d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  $('clockT').textContent = d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}) + '  ·  v' + APP_VER;
   $('clockD').textContent = d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
 }
 tick(); setInterval(tick, 10000);
