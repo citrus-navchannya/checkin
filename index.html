@@ -144,13 +144,30 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-function setBackground(url){
-  if(!url || bgUrl) return;
-  bgUrl = url;
+let segSettled = false, bgGeoDone = false;
+// fromGeo = фон по геопозиции (точный); без неё — по магазину последней отметки (чтобы успеть заранее)
+function setBackground(url, fromGeo){
+  if(fromGeo) bgGeoDone = true;
+  url = url || '';
+  if(url === bgUrl) return;
+  if(bgUrl && !fromGeo) return;            // ранний фон не перебивает точный
+  bgUrl = url; bgImg = null;
+  if(!url) return;
   const im = new Image(); im.crossOrigin = 'anonymous';
-  im.onload = () => { bgImg = im; }; im.onerror = () => { bgImg = null; };
+  im.onload = () => { if(bgUrl === url) bgImg = im; }; im.onerror = () => {};
   im.src = new URL(url, location.href).href;
-  loadSegmenter();
+  loadSegmenter().then(() => { segSettled = true; }, () => { segSettled = true; });
+}
+// Ждём фон и вырезалку до 6 сек, если фон у магазина есть
+async function waitBackground(ms){
+  const t0 = Date.now();
+  while(Date.now() - t0 < ms){
+    if(bgUrl && bgImg && segSettled) return true;
+    if(!bgUrl && bgGeoDone) return false;
+    if(!bgUrl && Date.now() - t0 > 1500) return false;   // фона у магазина, похоже, нет
+    await new Promise(r => setTimeout(r, 120));
+  }
+  return !!(bgUrl && bgImg);
 }
 function drawCover(ctx, img, W, H){
   const k = Math.max(W / img.width, H / img.height), w = img.width * k, h = img.height * k;
@@ -374,11 +391,12 @@ async function takePhoto(){
   stopMeter();
   photoBgData = null;
   let raw = null;
-  if(bgUrl){ raw = document.createElement('canvas'); raw.width = W; raw.height = H; raw.getContext('2d').drawImage(c, 0, 0); }
+  raw = document.createElement('canvas'); raw.width = W; raw.height = H; raw.getContext('2d').drawImage(c, 0, 0);
   stamp(ctx, W, H);
   confetti();
   photoData = c.toDataURL('image/jpeg', 0.8);          // оригинал — руководителю в отчёт
-  if(raw){
+  if((bgUrl && !(bgImg && segSettled)) || (!bgUrl && !bgGeoDone)){ if(bgUrl) message('Накладываю фон магазина…','info'); await waitBackground(6000); }
+  if(raw && bgUrl){
     let bgc = null; try{ bgc = await composeBackground(raw); }catch(e){ console.warn('bg', e); }
     if(bgc){
       stamp(bgc.getContext('2d'), W, H);
@@ -457,7 +475,7 @@ function showLate(){
   }
 }
 function applySmile(j){
-  if(j && j.ok && j.bg) setBackground(j.bg);
+  if(j && j.ok && (j.bg || j.geo)) setBackground(j.bg, !!j.geo);
   if(j && j.ok && typeof j.late === 'number' && !lateInfo){
     lateInfo = { late: j.late, penaltyAfter: j.penaltyAfter || 15, lateAfter: j.lateAfter || 0, at: Date.now() };
     showLate();
