@@ -144,7 +144,7 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-const APP_VER = '19';
+const APP_VER = '20';
 const PERSON_SCALE = 0.72;   // размер человека на фото с фоном: 1 — как снято, 0.72 — «отдалить»
 let segSettled = false, bgGeoDone = false, bgStatus = '', bgErr = '';
 // fromGeo = фон по геопозиции (точный); без неё — по магазину последней отметки (чтобы успеть заранее)
@@ -186,16 +186,37 @@ async function composeBackground(raw){
   const mw = m.width, mh = m.height, f = m.getAsFloat32Array();
   // где человек: в центре кадра уверенность должна быть выше, чем по углам
   const at = (x, y) => f[Math.floor(y * (mh - 1)) * mw + Math.floor(x * (mw - 1))];
-  // какой канал — человек: на селфи в центре кадра всегда лицо
-  const center = (at(.5,.45) + at(.5,.55) + at(.45,.5) + at(.55,.5) + at(.5,.5)) / 5;
-  const inv = center < .5;
-  const pv = (x, y) => { const v = at(x, y); return inv ? 1 - v : v; };
-  // На iPhone маска иногда приходит перевёрнутой вверх ногами: человек на селфи всегда касается
-  // нижнего края кадра (плечи), а верх кадра — фон. Если наоборот — переворачиваем.
-  let top = 0, bottom = 0;
-  for(let k = 0; k <= 10; k++){ const x = .25 + k * .05; top += pv(x, .02); bottom += pv(x, .98); }
-  const flip = top > bottom + 1.5;
-  window.bgDiag = 'inv=' + inv + ' flip=' + flip + ' masks=' + res.confidenceMasks.length;
+  // Где лицо — находим той же моделью, что проверяет улыбку. По лицу понимаем,
+  // не пришла ли маска наоборот (фон вместо человека) или вверх ногами (бывает на iPhone).
+  let face = null;
+  try{
+    const det = window.smileReady ? await Promise.race([window.smileReady, new Promise(r => setTimeout(() => r(null), 3000))]) : null;
+    const fr = det && det.detect(raw);
+    const lm = fr && fr.faceLandmarks && fr.faceLandmarks[0];
+    if(lm && lm.length){
+      let sx = 0, sy = 0; for(const q of lm){ sx += q.x; sy += q.y; }
+      face = { x: Math.min(.98, Math.max(.02, sx / lm.length)), y: Math.min(.98, Math.max(.02, sy / lm.length)) };
+    }
+  }catch(e){ face = null; }
+  let inv, flip;
+  if(face){
+    const near = (x, y) => { let t = 0, n = 0; for(const dx of [-.04, 0, .04]) for(const dy of [-.04, 0, .04]){ t += at(Math.min(1, Math.max(0, x + dx)), Math.min(1, Math.max(0, y + dy))); n++; } return t / n; };
+    const v = near(face.x, face.y), vf = near(face.x, 1 - face.y);
+    // 4 варианта: обычная / наоборот / вверх ногами / и то и другое — берём тот, где на лице «человек»
+    const opts = [
+      { inv: false, flip: false, s: v + .3 }, { inv: true, flip: false, s: 1 - v + .15 },
+      { inv: false, flip: true, s: vf },      { inv: true, flip: true, s: 1 - vf }
+    ].sort((a, b) => b.s - a.s);
+    inv = opts[0].inv; flip = opts[0].flip;
+  } else {
+    // лица не нашли — по старому: человек касается нижнего края, верхние углы — фон
+    let corners = 0, bottomRow = 0;
+    for(let k = 0; k <= 4; k++){ corners += at(.02 + k * .03, .03) + at(.98 - k * .03, .03); }
+    for(let k = 0; k <= 9; k++){ bottomRow += at(.05 + k * .1, .97); }
+    inv = corners / 10 > .5 && bottomRow / 10 < corners / 10;
+    flip = false;
+  }
+  window.bgDiag = 'face=' + (face ? (face.x.toFixed(2) + ',' + face.y.toFixed(2)) : 'нет') + ' inv=' + inv + ' flip=' + flip;
   const mc = document.createElement('canvas'); mc.width = mw; mc.height = mh;
   const id = mc.getContext('2d').createImageData(mw, mh);
   for(let y = 0; y < mh; y++){
