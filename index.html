@@ -144,8 +144,9 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-const APP_VER = '20';
+const APP_VER = '21';
 const PERSON_SCALE = 0.72;   // размер человека на фото с фоном: 1 — как снято, 0.72 — «отдалить»
+let cfgPending = 0;
 let segSettled = false, bgGeoDone = false, bgStatus = '', bgErr = '';
 // fromGeo = фон по геопозиции (точный); без неё — по магазину последней отметки (чтобы успеть заранее)
 function setBackground(url, fromGeo){
@@ -166,7 +167,7 @@ async function waitBackground(ms){
   while(Date.now() - t0 < ms){
     if(bgUrl && bgImg && segSettled) return true;
     if(!bgUrl && bgGeoDone) return false;
-    if(!bgUrl && Date.now() - t0 > 1500) return false;   // фона у магазина, похоже, нет
+    if(!bgUrl && cfgPending <= 0) return false;          // сервер ответил — фона у магазина нет
     await new Promise(r => setTimeout(r, 120));
   }
   return !!(bgUrl && bgImg);
@@ -434,7 +435,7 @@ async function takePhoto(){
   stamp(ctx, W, H);
   confetti();
   photoData = c.toDataURL('image/jpeg', 0.8);          // оригинал — руководителю в отчёт
-  if((bgUrl && !(bgImg && segSettled)) || (!bgUrl && !bgGeoDone)){ if(bgUrl) message('Обрабатываю фото…','info'); await waitBackground(6000); }
+  if((bgUrl && !(bgImg && segSettled)) || (!bgUrl && !bgGeoDone)){ message('Обрабатываю фото…','info'); await waitBackground(12000); }
   if(raw && bgUrl){
     let bgc = null; bgErr = ''; try{ bgc = await composeBackground(raw); }catch(e){ bgErr = 'compose: ' + (e && e.message || e); }
     bgStatus = bgc ? ('ok ' + (window.bgDiag || '')) : (!bgImg ? 'картинка не загрузилась' : (!segSettled ? 'вырезалка не загрузилась' : ('не вырезалось ' + bgErr)));
@@ -530,9 +531,10 @@ function applySmile(j){
 function loadSmileSetting(){
   const base = SCRIPT_URL + '?action=cfg&initData=' + encodeURIComponent(tg.initData);
   // 1) сразу, без геопозиции — личная настройка сотрудника («Без улыбки» в листе «Сотрудники»)
-  fetch(base).then(r => r.json()).then(applySmile).catch(()=>{});
+  cfgPending += 2;
+  fetch(base).then(r => r.json()).then(applySmile).catch(()=>{}).finally(() => { cfgPending--; });
   // 2) по геопозиции — настройка руководителя магазина
-  getLocation().then(l => fetch(base + '&lat=' + l.lat + '&lng=' + l.lng)).then(r => r.json()).then(applySmile).catch(()=>{});
+  getLocation().then(l => fetch(base + '&lat=' + l.lat + '&lng=' + l.lng)).then(r => r.json()).then(applySmile).catch(()=>{}).finally(() => { cfgPending--; });
 }
 
 // ---- живая полоска улыбки ----
