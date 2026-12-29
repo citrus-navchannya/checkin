@@ -144,8 +144,8 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-const APP_VER = '21';
-const PERSON_SCALE = 0.72;   // размер человека на фото с фоном: 1 — как снято, 0.72 — «отдалить»
+const APP_VER = '22';
+const PERSON_SCALE = 0.80;   // размер человека на фото с фоном: 1 — как снято, 0.72 — «отдалить»
 let cfgPending = 0;
 let segSettled = false, bgGeoDone = false, bgStatus = '', bgErr = '';
 // fromGeo = фон по геопозиции (точный); без неё — по магазину последней отметки (чтобы успеть заранее)
