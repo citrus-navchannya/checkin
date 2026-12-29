@@ -144,7 +144,7 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-const APP_VER = '17';
+const APP_VER = '18';
 let segSettled = false, bgGeoDone = false, bgStatus = '', bgErr = '';
 // fromGeo = фон по геопозиции (точный); без неё — по магазину последней отметки (чтобы успеть заранее)
 function setBackground(url, fromGeo){
@@ -410,14 +410,13 @@ async function takePhoto(){
   stamp(ctx, W, H);
   confetti();
   photoData = c.toDataURL('image/jpeg', 0.8);          // оригинал — руководителю в отчёт
-  if((bgUrl && !(bgImg && segSettled)) || (!bgUrl && !bgGeoDone)){ if(bgUrl) message('Накладываю фон магазина…','info'); await waitBackground(6000); }
+  if((bgUrl && !(bgImg && segSettled)) || (!bgUrl && !bgGeoDone)){ if(bgUrl) message('Обрабатываю фото…','info'); await waitBackground(6000); }
   if(raw && bgUrl){
     let bgc = null; bgErr = ''; try{ bgc = await composeBackground(raw); }catch(e){ bgErr = 'compose: ' + (e && e.message || e); }
     bgStatus = bgc ? ('ok ' + (window.bgDiag || '')) : (!bgImg ? 'картинка не загрузилась' : (!segSettled ? 'вырезалка не загрузилась' : ('не вырезалось ' + bgErr)));
     if(bgc){
       stamp(bgc.getContext('2d'), W, H);
       photoBgData = bgc.toDataURL('image/jpeg', 0.8);  // с фоном магазина — в рабочий чат
-      ctx.drawImage(bgc, 0, 0);                         // сотрудник видит фото с фоном
     }
   }
   show('video', false); show('shutter', false); show('preview', true); show('afterShot', true); $('stage').classList.add('shot');
