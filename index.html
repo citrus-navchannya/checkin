@@ -144,7 +144,8 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-const APP_VER = '18';
+const APP_VER = '19';
+const PERSON_SCALE = 0.72;   // размер человека на фото с фоном: 1 — как снято, 0.72 — «отдалить»
 let segSettled = false, bgGeoDone = false, bgStatus = '', bgErr = '';
 // fromGeo = фон по геопозиции (точный); без неё — по магазину последней отметки (чтобы успеть заранее)
 function setBackground(url, fromGeo){
@@ -216,7 +217,9 @@ async function composeBackground(raw){
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const oc = out.getContext('2d');
   drawCover(oc, bgImg, W, H);
-  oc.drawImage(person, 0, 0);
+  // человек чуть меньше и стоит внизу по центру — так видно больше фона
+  const k = PERSON_SCALE;
+  oc.drawImage(person, (W - W * k) / 2, H - H * k, W * k, H * k);
   return out;
 }
 
