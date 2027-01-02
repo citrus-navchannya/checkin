@@ -115,6 +115,10 @@ const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzjciXvljaSbDfbOy-Zy
 
 const tg = window.Telegram && window.Telegram.WebApp;
 const $ = id => document.getElementById(id);
+// Открыли большой синей кнопкой внизу чата — Telegram не даёт initData, у человека своя подписанная ссылка
+const QS = new URLSearchParams(location.search);
+const KB = (QS.get('u') && QS.get('s')) ? ['kb', QS.get('u'), encodeURIComponent(QS.get('un') || ''), encodeURIComponent(QS.get('fn') || ''), encodeURIComponent(QS.get('ln') || ''), QS.get('s')].join('|') : '';
+function AUTH(){ return (tg && tg.initData) || KB; }
 let stream = null, photoData = null, loc = null, type = 'in', challenge = '', busy = false, userName = '';
 
 /* ===== Проверка улыбки (MediaPipe, работает прямо на телефоне) ===== */
@@ -164,7 +168,7 @@ function loadSegmenter(){
   segReady.catch(e => console.warn('segmenter', e));
   return segReady;
 }
-const APP_VER = '23';
+const APP_VER = '24';
 const PERSON_SCALE = 0.80;   // размер человека на фото с фоном: 1 — как снято, 0.72 — «отдалить»
 let cfgPending = 0;
 let segSettled = false, bgGeoDone = false, bgStatus = '', bgErr = '';
@@ -494,7 +498,7 @@ async function send(){
   message('Отправляю…','info');
   try{
     const r = await fetch(SCRIPT_URL, {method:'POST', body: JSON.stringify({
-      action:'checkin', initData: tg ? tg.initData : '', type, challenge,
+      action:'checkin', initData: AUTH(), type, challenge,
       lat: loc.lat, lng: loc.lng, acc: loc.acc, photo: photoData, photoBg: photoBgData || '', bgInfo: 'v' + APP_VER + ' ' + bgStatus
     })});
     const j = await r.json();
@@ -549,7 +553,7 @@ function applySmile(j){
   }
 }
 function loadSmileSetting(){
-  const base = SCRIPT_URL + '?action=cfg&initData=' + encodeURIComponent(tg.initData);
+  const base = SCRIPT_URL + '?action=cfg&initData=' + encodeURIComponent(AUTH());
   // 1) сразу, без геопозиции — личная настройка сотрудника («Без улыбки» в листе «Сотрудники»)
   cfgPending += 2;
   fetch(base).then(r => r.json()).then(applySmile).catch(()=>{}).finally(() => { cfgPending--; });
@@ -628,19 +632,19 @@ tick(); setInterval(tick, 10000);
     // камера на весь экран, под кнопками Telegram (как на макете)
     try{ if(tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && tg.requestFullscreen) tg.requestFullscreen(); }catch(e){}
     try{ if(tg.disableVerticalSwipes) tg.disableVerticalSwipes(); }catch(e){} }
-  if(!tg || !tg.initData){
-    message('Откройте эту страницу через кнопку «📸 Отметиться» в Telegram-боте.','err');
+  if(!tg || !AUTH()){
+    message('Откройте эту страницу через кнопку «📷 Я на месте» в Telegram-боте.','err');
     show('stage', false);
     return;
   }
-  const u = tg.initDataUnsafe.user;
+  const u = (tg.initDataUnsafe && tg.initDataUnsafe.user) || (KB ? { id: +QS.get('u'), username: QS.get('un') || '', first_name: QS.get('fn') || '', last_name: QS.get('ln') || '' } : null);
   if(u){
     userName = [u.first_name, u.last_name].filter(Boolean).join(' ');   // для штампа на фото
     setGreeting('');
     $('who').textContent = userName + ' · только живое фото';
   }
   // обращение по нику (список в Code.gs / лист «Сотрудники»)
-  fetch(SCRIPT_URL + '?action=me&initData=' + encodeURIComponent(tg.initData))
+  fetch(SCRIPT_URL + '?action=me&initData=' + encodeURIComponent(AUTH()))
     .then(r => r.json()).then(j => { if(j.ok && j.name) setGreeting(j.name); })
     .catch(()=>{ if(u) setGreeting(u.username || u.first_name || ''); });
   $('shutter').onclick = takePhoto;
